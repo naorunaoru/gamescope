@@ -442,6 +442,7 @@ struct gamescope_color_mgmt_t
 	bool enabled;
 	uint32_t externalDirtyCtr;
 	nightmode_t nightmode;
+	brightness_config_t brightnessConfig;
 	float sdrGamutWideness = -1; // user property to widen gamut
 	float flInternalDisplayBrightness = 500.f;
 	float flSDROnHDRBrightness = 203.f;

@@ -820,6 +820,13 @@ void calcColorTransform( lut1d_t * pShaper, int nLutSize1d,
                     // Apply dest EOTF
                     glm::vec3 destColorEOTFEncoded = calcLinearToEOTF( destColorLinear, destEOTF, tonemapping );
 
+                    // Apply software brightness multiplier to final gamma-encoded output (like xrandr --brightness)
+                    // This is separate from g22_luminance which operates in linear space
+                    if ( destEOTF == EOTF_Gamma22 && tonemapping.g22_luminance != 1.0f )
+                    {
+                        destColorEOTFEncoded = glm::clamp( destColorEOTFEncoded * tonemapping.g22_luminance, glm::vec3(0.0f), glm::vec3(1.0f) );
+                    }
+
                     // Write LUT
                     pLut3d->data[GetLut3DIndexRedFastRGB( nRed, nGreen, nBlue, nLutEdgeSize3d )] = destColorEOTFEncoded;
                 }

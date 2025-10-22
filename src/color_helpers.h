@@ -256,6 +256,18 @@ struct nightmode_t
     float saturation; // [0,1]
 };
 
+struct brightness_config_t
+{
+	bool operator == (const brightness_config_t&) const = default;
+	bool operator != (const brightness_config_t&) const = default;
+
+	bool bEnableSoftwareBrightness = false;
+	bool bUseGammaScaling = true;  // vs linear scaling
+	float flDefaultBrightnessNits = 500.f;
+	float flMinBrightnessNits = 50.f;
+	float flMaxBrightnessNits = 1000.f;
+};
+
 struct colormapping_t
 {
 	bool operator == (const colormapping_t&) const = default;

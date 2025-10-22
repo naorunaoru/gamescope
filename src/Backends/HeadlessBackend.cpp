@@ -38,6 +38,11 @@ namespace gamescope
         {
             return m_HDRInfo;
         }
+        virtual const brightness_config_t &GetBrightnessConfig() const override
+        {
+            static const brightness_config_t s_DefaultBrightnessConfig{};
+            return s_DefaultBrightnessConfig;
+        }
 		virtual bool IsVRRActive() const override
 		{
 			return false;

@@ -361,9 +361,27 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
 				flGain = newColorMgmt.flSDRInputGain;
 				if ( newColorMgmt.outputEncodingEOTF == EOTF_Gamma22 )
 				{
-					// G22 -> G22. Does not matter what the g22 mult is
+				// G22 -> G22. Check if display has software brightness enabled
+				if ( newColorMgmt.brightnessConfig.bEnableSoftwareBrightness )
+				{
+					// Apply software brightness scaling for SDR mode
+					// Normalize current brightness against the display's default brightness
+					float flMultiplier = newColorMgmt.flInternalDisplayBrightness /
+					                     newColorMgmt.brightnessConfig.flDefaultBrightnessNits;
+
+					// Clamp multiplier to reasonable range to prevent blank screen or overbrightness
+					// Min: 0.1 (10% brightness), Max: 1.5 (150% brightness)
+					tonemapping.g22_luminance = std::clamp( flMultiplier, 0.1f, 1.5f );
+
+					if ( flMultiplier != tonemapping.g22_luminance )
+					{
+					}
+				}
+				else
+				{
+					// Original behavior: no brightness adjustment in SDR mode
 					tonemapping.g22_luminance = 1.f;
-					// xwm_log.infof("G22 -> G22");
+				}
 				}
 				else if ( newColorMgmt.outputEncodingEOTF == EOTF_PQ )
 				{
@@ -474,8 +492,19 @@ update_color_mgmt()
 		&g_ColorMgmt.pending.displayColorimetry, &g_ColorMgmt.pending.displayEOTF,
 		&g_ColorMgmt.pending.outputEncodingColorimetry, &g_ColorMgmt.pending.outputEncodingEOTF );
 
-	g_ColorMgmt.pending.flInternalDisplayBrightness =
-		GetBackend()->GetCurrentConnector()->GetHDRInfo().uMaxContentLightLevel;
+	// Initialize brightness from HDR info only if not already set (preserve runtime changes)
+	static bool s_bBrightnessInitialized = false;
+	if ( !s_bBrightnessInitialized )
+	{
+		g_ColorMgmt.pending.flInternalDisplayBrightness =
+			GetBackend()->GetCurrentConnector()->GetHDRInfo().uMaxContentLightLevel;
+		s_bBrightnessInitialized = true;
+	}
+
+	// Fetch brightness config from display (DeckSight and other displays with Lua brightness config)
+	g_ColorMgmt.pending.brightnessConfig = GetBackend()->GetCurrentConnector()->GetBrightnessConfig();
+
+	}
 
 #ifdef COLOR_MGMT_MICROBENCH
 	struct timespec t0, t1;
@@ -553,6 +582,9 @@ bool set_internal_display_brightness( float flVal )
 
 	if ( g_ColorMgmt.pending.flInternalDisplayBrightness == flVal )
 		return false;
+
+	// Brightness value changed
+	               flVal, g_ColorMgmt.pending.flInternalDisplayBrightness, g_ColorMgmt.pending.enabled );
 
 	g_ColorMgmt.pending.flInternalDisplayBrightness = flVal;
 	g_flInternalDisplayBrightnessNits = flVal;
@@ -6030,6 +6062,13 @@ handle_property_notify(xwayland_ctx_t *ctx, XPropertyEvent *ev)
 		if ( set_sdr_on_hdr_brightness( bit_cast<float>(val) ) )
 			hasRepaint = true;
 	}
+	if ( ev->atom == ctx->atoms.gamescopeInternalDisplayBrightness )
+	{
+		uint32_t val = get_prop( ctx, ctx->root, ctx->atoms.gamescopeInternalDisplayBrightness, 0 );
+		float flBrightness = bit_cast<float>(val);
+		if ( set_internal_display_brightness( flBrightness ) )
+			hasRepaint = true;
+	}
 	if ( ev->atom == ctx->atoms.gamescopeHDRItmEnable )
 	{
 		g_bHDRItmEnable = !!get_prop( ctx, ctx->root, ctx->atoms.gamescopeHDRItmEnable, 0 );
@@ -7494,6 +7533,7 @@ void init_xwayland_ctx(uint32_t serverId, gamescope_xwayland_server_t *xwayland_
 	ctx->atoms.gamescopeDebugHDRHeatmap = XInternAtom( ctx->dpy, "GAMESCOPE_DEBUG_HDR_HEATMAP", false );
 	ctx->atoms.gamescopeHDROutputFeedback = XInternAtom( ctx->dpy, "GAMESCOPE_HDR_OUTPUT_FEEDBACK", false );
 	ctx->atoms.gamescopeSDROnHDRContentBrightness = XInternAtom( ctx->dpy, "GAMESCOPE_SDR_ON_HDR_CONTENT_BRIGHTNESS", false );
+	ctx->atoms.gamescopeInternalDisplayBrightness = XInternAtom( ctx->dpy, "GAMESCOPE_INTERNAL_DISPLAY_BRIGHTNESS", false );
 	ctx->atoms.gamescopeHDRInputGain = XInternAtom( ctx->dpy, "GAMESCOPE_HDR_INPUT_GAIN", false );
 	ctx->atoms.gamescopeSDRInputGain = XInternAtom( ctx->dpy, "GAMESCOPE_SDR_INPUT_GAIN", false );
 	ctx->atoms.gamescopeHDRItmEnable = XInternAtom( ctx->dpy, "GAMESCOPE_HDR_ITM_ENABLE", false );
