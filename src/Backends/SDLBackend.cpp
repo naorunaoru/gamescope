@@ -72,6 +72,7 @@ namespace gamescope
         virtual bool SupportsHDR() const override;
         virtual bool IsHDRActive() const override;
         virtual const BackendConnectorHDRInfo &GetHDRInfo() const override;
+        virtual const brightness_config_t &GetBrightnessConfig() const override;
 		virtual bool IsVRRActive() const override;
 		virtual std::span<const BackendMode> GetModes() const override;
 
@@ -289,6 +290,11 @@ namespace gamescope
 	const BackendConnectorHDRInfo &CSDLConnector::GetHDRInfo() const
 	{
 		return m_HDRInfo;
+	}
+	const brightness_config_t &CSDLConnector::GetBrightnessConfig() const
+	{
+		static const brightness_config_t s_DefaultBrightnessConfig{};
+		return s_DefaultBrightnessConfig;
 	}
 	bool CSDLConnector::IsVRRActive() const
 	{

@@ -167,6 +167,7 @@ namespace gamescope
         virtual bool SupportsHDR() const = 0;
         virtual bool IsHDRActive() const = 0;
         virtual const BackendConnectorHDRInfo &GetHDRInfo() const = 0;
+        virtual const brightness_config_t &GetBrightnessConfig() const = 0;
         virtual bool IsVRRActive() const = 0;
         virtual std::span<const BackendMode> GetModes() const = 0;
 

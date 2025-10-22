@@ -443,6 +443,7 @@ namespace gamescope
 		}
 
 		const BackendConnectorHDRInfo &GetHDRInfo() const override { return m_Mutable.HDR; }
+		const brightness_config_t &GetBrightnessConfig() const override { return m_Mutable.BrightnessConfig; }
 
 		virtual bool IsVRRActive() const override
 		{
@@ -513,6 +514,7 @@ namespace gamescope
 
 			displaycolorimetry_t DisplayColorimetry = displaycolorimetry_709;
 			BackendConnectorHDRInfo HDR;
+			brightness_config_t BrightnessConfig;
 		} m_Mutable;
 
 		GamescopePanelOrientation m_ChosenOrientation = GAMESCOPE_PANEL_ORIENTATION_AUTO;
@@ -2339,6 +2341,21 @@ namespace gamescope
 
 					bHasKnownHDRInfo = true;
 				}
+
+			if ( sol::optional<sol::table> otBrightnessInfo = tTable["brightness"] )
+			{
+				m_Mutable.BrightnessConfig.bEnableSoftwareBrightness = otBrightnessInfo->get_or( "enable_software_brightness", false );
+
+				// Parse brightness mode string ("gamma" or "linear")
+				sol::optional<std::string> oBrightnessMode = otBrightnessInfo->get<sol::optional<std::string>>( "brightness_mode" );
+				if ( oBrightnessMode && *oBrightnessMode == "linear" )
+					m_Mutable.BrightnessConfig.bUseGammaScaling = false;
+
+				m_Mutable.BrightnessConfig.flDefaultBrightnessNits = otBrightnessInfo->get_or( "default_brightness_nits", 500.0f );
+				m_Mutable.BrightnessConfig.flMinBrightnessNits = otBrightnessInfo->get_or( "min_brightness_nits", 50.0f );
+				m_Mutable.BrightnessConfig.flMaxBrightnessNits = otBrightnessInfo->get_or( "max_brightness_nits", 1000.0f );
+
+			}
 			}
 			else
 			{
@@ -2835,15 +2852,21 @@ int drm_prepare( struct drm_t *drm, bool async, const struct FrameInfo_t *frameI
 
 	if ( drm_supports_color_mgmt( &g_DRM ) && frameInfo->applyOutputColorMgmt )
 	{
-		if ( !cv_drm_debug_disable_output_tf && !bSinglePlane )
+		// Check if software brightness is enabled - if so, disable hardware TF to use LUTs
+		bool bSoftwareBrightnessEnabled = g_ColorMgmt.pending.brightnessConfig.bEnableSoftwareBrightness;
+
+		if ( !cv_drm_debug_disable_output_tf && !bSinglePlane && !bSoftwareBrightnessEnabled )
 		{
+			// Use hardware transfer function (faster but can't do software brightness)
 			drm->pending.output_tf = g_bOutputHDREnabled
 				? AMDGPU_TRANSFER_FUNCTION_PQ_EOTF
 				: AMDGPU_TRANSFER_FUNCTION_SRGB_EOTF;
 		}
 		else
 		{
+			// Use software LUTs (needed for software brightness)
 			drm->pending.output_tf = AMDGPU_TRANSFER_FUNCTION_DEFAULT;
+			}
 		}
 	}
 	else
@@ -3430,6 +3453,7 @@ namespace gamescope
 			bNeedsFullComposite |= g_bColorSliderInUse;
 			bNeedsFullComposite |= pFrameInfo->bFadingOut;
 			bNeedsFullComposite |= !g_reshade_effect.empty();
+			bNeedsFullComposite |= g_ColorMgmt.pending.brightnessConfig.bEnableSoftwareBrightness;  // Force composite for software brightness
 
 			if ( g_bOutputHDREnabled )
 			{
